@@ -7,7 +7,15 @@ import {
   Query,
   UseGuards,
   NotFoundException,
+  UseInterceptors,
+  UploadedFile,
+  BadRequestException,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+import { extname, join } from 'path';
+import { mkdirSync } from 'fs';
+import { randomUUID } from 'crypto';
 import { CustomerJwtGuard } from '../common/guards/customer-jwt.guard';
 import { CurrentCustomer } from '../common/decorators/current-customer.decorator';
 import { OrdersService } from '../orders/orders.service';
@@ -23,6 +31,40 @@ export class CustomerOrdersController {
     private orders: OrdersService,
     private prisma: PrismaService,
   ) {}
+
+  // Customer app uploads the item photo first, then sends the returned URL
+  // as items[].photoUrl when creating the order.
+  @Post('upload-image')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: diskStorage({
+        destination: (_req, _file, cb) => {
+          const uploadDir = join(process.cwd(), 'uploads', 'orders');
+          mkdirSync(uploadDir, { recursive: true });
+          cb(null, uploadDir);
+        },
+        filename: (_req, file, cb) => {
+          cb(null, `${randomUUID()}${extname(file.originalname).toLowerCase()}`);
+        },
+      }),
+      fileFilter: (_req, file, cb) => {
+        if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
+          return cb(new BadRequestException('Only JPEG, PNG, WebP allowed'), false);
+        }
+        cb(null, true);
+      },
+      limits: { fileSize: 5 * 1024 * 1024 },
+    }),
+  )
+  uploadOrderImage(@UploadedFile() file: Express.Multer.File) {
+    if (!file) throw new BadRequestException('No file provided');
+    return {
+      url: `/uploads/orders/${file.filename}`,
+      filename: file.filename,
+      size: file.size,
+      mimetype: file.mimetype,
+    };
+  }
 
   // ══════════════════════════════════════════════════
   // CREATE — sender is the logged-in customer

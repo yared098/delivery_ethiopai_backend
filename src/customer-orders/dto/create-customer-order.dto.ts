@@ -27,6 +27,7 @@ class ItemDto {
   @IsOptional() @IsBoolean() isFragile?: boolean;
   @IsOptional() @IsBoolean() isRefrigerated?: boolean;
   @IsOptional() @IsNumber() declaredValue?: number;
+  @IsOptional() @IsString() photoUrl?: string;
 }
 export class CreateCustomerOrderDto {
   @ValidateNested() @Type(() => SenderDto) sender!: SenderDto;
