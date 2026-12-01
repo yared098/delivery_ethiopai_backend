@@ -1,5 +1,5 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
-import { ItemType } from '@prisma/client';
+import { ItemType, Prisma, VehicleType } from '@prisma/client';
 
 interface PricingInput {
   distanceKm: number;
@@ -10,40 +10,43 @@ interface PricingInput {
     isFragile?: boolean;
     isRefrigerated?: boolean;
   }>;
+  vehicleType?: VehicleType;
   regionMultiplier?: number;
 }
 
-// Return type compatible with Prisma Json field
-export interface PricingBreakdown {
+export interface PricingBreakdown extends Prisma.InputJsonObject {
   baseFee: number;
   distanceCharge: number;
   weightCharge: number;
+  quantityCharge: number;
   itemSurcharges: number;
   subtotal: number;
+  vehicleType: VehicleType | null;
+  vehicleMultiplier: number;
   regionMultiplier: number;
   total: number;
   currency: string;
-  [key: string]: any;   // ← add index signature for Prisma Json
 }
 
-const BASE_FEE = 50;        // ETB
-const PER_KM = 15;          // ETB/km
-const PER_KG = 20;          // ETB/kg
-const MIN_PRICE = 100;      // ETB
+const BASE_FEE = 230;
+const FIRST_DISTANCE_TIER_KM = 10;
+const FIRST_TIER_PER_KM = 10;
+const ADDITIONAL_DISTANCE_PER_KM = 3.6;
+const INTERCITY_THRESHOLD_KM = 50;
+const INCLUDED_WEIGHT_KG = 1;
+const PER_EXTRA_KG = 20;
+const LOCAL_PER_EXTRA_ITEM = 10;
+const INTERCITY_PER_EXTRA_ITEM = 25;
+const MIN_PRICE = 100;
 const FRAGILE_SURCHARGE = 30;
 const REFRIGERATED_SURCHARGE = 50;
 
-const ITEM_TYPE_FEES: Record<ItemType, number> = {
-  PARCEL: 0,
-  DOCUMENT: 10,
-  BOX: 15,
-  ENVELOPE: 5,
-  FOOD: 25,
-  ELECTRONICS: 40,
-  CLOTHING: 10,
-  MEDICINE: 20,
-  FRAGILE_ITEM: 30,
-  OTHER: 0,
+const VEHICLE_MULTIPLIERS: Record<VehicleType, number> = {
+  BICYCLE: 0.8,
+  MOTORCYCLE: 1,
+  CAR: 1.3,
+  VAN: 1.3,
+  TRUCK: 1.3,
 };
 
 @Injectable()
@@ -54,20 +57,41 @@ export class PricingService {
     }
 
     const baseFee = BASE_FEE;
-    const distanceCharge = input.distanceKm * PER_KM;
-    const weightCharge = input.totalWeightKg * PER_KG;
-
+    const firstTierDistanceKm = Math.min(
+      input.distanceKm,
+      FIRST_DISTANCE_TIER_KM,
+    );
+    const additionalDistanceKm = Math.max(
+      input.distanceKm - FIRST_DISTANCE_TIER_KM,
+      0,
+    );
+    const distanceCharge =
+      firstTierDistanceKm * FIRST_TIER_PER_KM +
+      additionalDistanceKm * ADDITIONAL_DISTANCE_PER_KM;
+    const weightCharge =
+      Math.max(input.totalWeightKg - INCLUDED_WEIGHT_KG, 0) * PER_EXTRA_KG;
+    const totalQuantity = input.items.reduce(
+      (sum, item) => sum + (item.quantity || 1),
+      0,
+    );
+    const perExtraItem = input.distanceKm > INTERCITY_THRESHOLD_KM
+      ? INTERCITY_PER_EXTRA_ITEM
+      : LOCAL_PER_EXTRA_ITEM;
+    const quantityCharge = Math.max(totalQuantity - 1, 0) * perExtraItem;
     let itemSurcharges = 0;
     for (const item of input.items) {
       const qty = item.quantity || 1;
-      itemSurcharges += (ITEM_TYPE_FEES[item.type] || 0) * qty;
       if (item.isFragile) itemSurcharges += FRAGILE_SURCHARGE * qty;
       if (item.isRefrigerated) itemSurcharges += REFRIGERATED_SURCHARGE * qty;
     }
 
-    const subtotal = baseFee + distanceCharge + weightCharge + itemSurcharges;
+    const subtotal =
+      baseFee + distanceCharge + weightCharge + quantityCharge + itemSurcharges;
     const regionMultiplier = input.regionMultiplier ?? 1.0;
-    let total = subtotal * regionMultiplier;
+    const vehicleMultiplier = input.vehicleType
+      ? VEHICLE_MULTIPLIERS[input.vehicleType]
+      : 1;
+    let total = subtotal * regionMultiplier * vehicleMultiplier;
 
     if (total < MIN_PRICE) total = MIN_PRICE;
 
@@ -77,8 +101,11 @@ export class PricingService {
       baseFee,
       distanceCharge: round2(distanceCharge),
       weightCharge: round2(weightCharge),
+      quantityCharge: round2(quantityCharge),
       itemSurcharges: round2(itemSurcharges),
       subtotal: round2(subtotal),
+      vehicleType: input.vehicleType ?? null,
+      vehicleMultiplier,
       regionMultiplier,
       total,
       currency: 'ETB',

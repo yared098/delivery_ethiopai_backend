@@ -13,6 +13,7 @@ import { UpdateCourierProfileDto } from './dto/update-courier-profile.dto';
 import { UpdateCourierLocationDto } from './dto/update-courier-location.dto';
 import { ScanQrDto } from './dto/scan-qr.dto';
 import { ScanDeliverDto } from './dto/scan-deliver.dto';
+import { PricingService } from '../orders/pricing.service';
 import {
   OrderStatus,
   CourierStatus,
@@ -29,6 +30,7 @@ export class CourierAppService {
     private qrService: QrService,
     private trackingWs: TrackingGateway,
     private notifications: NotificationsService,
+    private pricing: PricingService,
   ) {}
 
   // ══════════════════════════════════════════════════
@@ -328,7 +330,9 @@ export class CourierAppService {
         items: true,
         originBranch: { select: { id: true, name: true, code: true } },
         destBranch: { select: { id: true, name: true, code: true } },
-        courier: { select: { id: true, name: true, phone: true } },
+        courier: {
+          select: { id: true, name: true, phone: true, vehicleType: true },
+        },
         events: {
           where: { isPublic: true },
           orderBy: { createdAt: 'desc' },
@@ -682,6 +686,34 @@ export class CourierAppService {
     const wasUnassigned = order.courierId == null;
     const previousCourier = order.courier;
 
+    const distanceKm =
+      order.distanceKm ??
+      (order.senderLat != null &&
+      order.senderLng != null &&
+      order.receiverLat != null &&
+      order.receiverLng != null
+        ? this.pricing.distanceKm(
+            order.senderLat,
+            order.senderLng,
+            order.receiverLat,
+            order.receiverLng,
+          )
+        : 0);
+    const pricingBreakdown = this.pricing.calculate({
+      distanceKm,
+      totalWeightKg: order.totalWeightKg,
+      items: order.items.map((item) => ({
+        type: item.type,
+        quantity: item.quantity,
+        isFragile: item.isFragile,
+        isRefrigerated: item.isRefrigerated,
+      })),
+      vehicleType: courier.vehicleType,
+    });
+    const deliveryFee = pricingBreakdown.total;
+    const courierEarning = this.pricing.courierEarning(deliveryFee);
+    const platformFee = this.pricing.platformFee(deliveryFee);
+
     const isPickupAction = dto.action === 'pickup';
     let targetStatus = order.status;
 
@@ -703,6 +735,10 @@ export class CourierAppService {
         assignedAt: order.assignedAt ?? new Date(),
         autoUnassignAt: null,
         unassignReason: null,
+        deliveryFee,
+        courierEarning,
+        platformFee,
+        pricingBreakdown,
       };
 
       if (wasAssignedToOther || wasUnassigned) {
@@ -783,7 +819,7 @@ export class CourierAppService {
       }
 
       // Create / activate CourierEarning for new courier
-      if (order.courierEarning > 0) {
+      if (courierEarning > 0) {
         const myEarning = await tx.courierEarning.findFirst({
           where: { orderId: order.id, courierId: courier.id },
         });
@@ -793,16 +829,19 @@ export class CourierAppService {
             data: {
               courierId: courier.id,
               orderId: order.id,
-              amount: order.courierEarning,
+              amount: courierEarning,
               currency: 'ETB',
               type: 'DELIVERY',
               status: EarningStatus.PENDING,
             },
           });
-        } else if (myEarning.status === EarningStatus.CANCELLED) {
+        } else if (
+          myEarning.status === EarningStatus.CANCELLED ||
+          myEarning.status === EarningStatus.PENDING
+        ) {
           await tx.courierEarning.update({
             where: { id: myEarning.id },
-            data: { status: EarningStatus.PENDING },
+            data: { amount: courierEarning, status: EarningStatus.PENDING },
           });
         }
       }
@@ -1085,6 +1124,8 @@ export class CourierAppService {
       totalWeightKg: order.totalWeightKg,
       isFragile: order.isFragile,
       isRefrigerated: order.isRefrigerated,
+      deliveryFee: order.deliveryFee,
+      pricingBreakdown: order.pricingBreakdown,
       courierEarning: order.courierEarning,
       paymentParty: order.paymentParty,
       codAmount: order.codAmount,

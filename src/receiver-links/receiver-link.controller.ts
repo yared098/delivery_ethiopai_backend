@@ -251,6 +251,7 @@ export class ReceiverLinkController {
         where: { id: link.orderId },
         include: {
           items: true,
+          courier: { select: { vehicleType: true } },
         },
       });
       if (!existingOrder) throw new NotFoundException('Order not found');
@@ -265,28 +266,17 @@ export class ReceiverLinkController {
             )
           : null;
 
-      const pricingBreakdown =
-        distanceKm != null
-          ? this.pricing.calculate({
-              distanceKm,
-              totalWeightKg: existingOrder.totalWeightKg ?? 0,
-              items: (existingOrder.items ?? []).map((it) => ({
-                type: it.type ?? 'OTHER',
-                quantity: it.quantity ?? 1,
-                isFragile: !!it.isFragile,
-                isRefrigerated: !!it.isRefrigerated,
-              })),
-            })
-          : {
-              baseFee: 0,
-              distanceCharge: 0,
-              weightCharge: 0,
-              itemSurcharges: 0,
-              subtotal: 0,
-              regionMultiplier: 1,
-              total: 0,
-              currency: 'ETB',
-            };
+      const pricingBreakdown = this.pricing.calculate({
+        distanceKm: distanceKm ?? 0,
+        totalWeightKg: existingOrder.totalWeightKg ?? 0,
+        items: (existingOrder.items ?? []).map((it) => ({
+          type: it.type ?? 'OTHER',
+          quantity: it.quantity ?? 1,
+          isFragile: !!it.isFragile,
+          isRefrigerated: !!it.isRefrigerated,
+        })),
+        vehicleType: existingOrder.courier?.vehicleType,
+      });
 
       const order = await tx.order.update({
         where: { id: link.orderId },
@@ -295,8 +285,8 @@ export class ReceiverLinkController {
           receiverLng: dto.lng,
           distanceKm,
           deliveryFee: pricingBreakdown.total,
-          courierEarning: distanceKm != null ? this.pricing.courierEarning(pricingBreakdown.total) : 0,
-          platformFee: distanceKm != null ? this.pricing.platformFee(pricingBreakdown.total) : 0,
+          courierEarning: this.pricing.courierEarning(pricingBreakdown.total),
+          platformFee: this.pricing.platformFee(pricingBreakdown.total),
           pricingBreakdown,
           receiverLocationSource: 'link',
           status: OrderStatus.PENDING_PAYMENT,

@@ -676,6 +676,25 @@ Updates every few seconds
 
 ## 10. Payment Flow
 
+### Delivery Fee Calculation
+
+The initial fee is calculated when an order is created. If the route is not
+known yet, the estimate includes the base fee, weight, and quantity, and the
+distance portion is added when receiver coordinates are available.
+
+- Base fee: 200 ETB
+- First 1 kg included; each additional kg: 20 ETB
+- First item included; each additional item quantity: 10 ETB
+- First 50 km: 10 ETB/km; distance beyond 50 km: 15 ETB/km
+- Fragile handling: 30 ETB per quantity; refrigerated handling: 50 ETB per quantity
+- Vehicle multiplier after courier QR scan: bicycle 0.8×, motorcycle 1.0×,
+  car/van/truck 1.3×
+
+The courier scan updates the order's delivery fee and recalculates the 60/40
+courier/platform split. If payment was already made before the scan, this API
+updates the order fee but does not collect or refund the difference; that
+difference must be handled separately.
+
 ### 10.1 Who Pays?
 
 | Payment Mode | Description | Use Case |

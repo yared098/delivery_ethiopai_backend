@@ -24,9 +24,11 @@ import {
 import {
   AccountType,
   EarningStatus,
+  ItemType,
   OrderStatus,
   PaymentParty,
   StaffRole,
+  VehicleType,
 } from '@prisma/client';
 import { BranchResolverService } from './branch-resolver.service';
 import {
@@ -137,27 +139,15 @@ export class OrdersService {
     return '251' + digits;
   }
 
-  private buildZeroPricingBreakdown() {
-    return {
-      baseFee: 0,
-      distanceCharge: 0,
-      weightCharge: 0,
-      itemSurcharges: 0,
-      subtotal: 0,
-      regionMultiplier: 1,
-      total: 0,
-      currency: 'ETB',
-    };
-  }
-
   private recalcDeliveryPricing(order: {
     senderLat?: number | null;
     senderLng?: number | null;
     receiverLat?: number | null;
     receiverLng?: number | null;
     totalWeightKg?: number | null;
+    vehicleType?: VehicleType;
     items?: Array<{
-      type?: any;
+      type?: ItemType;
       quantity?: number;
       isFragile?: boolean;
       isRefrigerated?: boolean;
@@ -168,30 +158,23 @@ export class OrdersService {
     const receiverLat = order.receiverLat ?? null;
     const receiverLng = order.receiverLng ?? null;
 
+    let distanceKm: number | null = null;
     if (
-      senderLat == null ||
-      senderLng == null ||
-      receiverLat == null ||
-      receiverLng == null
+      senderLat != null &&
+      senderLng != null &&
+      receiverLat != null &&
+      receiverLng != null
     ) {
-      return {
-        distanceKm: null,
-        deliveryFee: 0,
-        courierEarning: 0,
-        platformFee: 0,
-        pricingBreakdown: this.buildZeroPricingBreakdown(),
-      };
+      distanceKm = this.pricing.distanceKm(
+        senderLat,
+        senderLng,
+        receiverLat,
+        receiverLng,
+      );
     }
 
-    const distanceKm = this.pricing.distanceKm(
-      senderLat,
-      senderLng,
-      receiverLat,
-      receiverLng,
-    );
-
     const pricingBreakdown = this.pricing.calculate({
-      distanceKm,
+      distanceKm: distanceKm ?? 0,
       totalWeightKg: order.totalWeightKg ?? 0,
       items: (order.items ?? []).map((it) => ({
         type: it.type ?? 'OTHER',
@@ -199,6 +182,7 @@ export class OrdersService {
         isFragile: !!it.isFragile,
         isRefrigerated: !!it.isRefrigerated,
       })),
+      vehicleType: order.vehicleType,
     });
 
     return {
@@ -262,26 +246,20 @@ export class OrdersService {
       );
     }
 
-    const pricingBreakdown = distanceKm != null
-      ? this.pricing.calculate({
-          distanceKm,
-          totalWeightKg,
-          items: dto.items.map((it) => ({
-            type: it.type ?? 'OTHER',
-            quantity: it.quantity || 1,
-            isFragile: it.isFragile,
-            isRefrigerated: it.isRefrigerated,
-          })),
-        })
-      : this.buildZeroPricingBreakdown();
+    const pricingBreakdown = this.pricing.calculate({
+      distanceKm: distanceKm ?? 0,
+      totalWeightKg,
+      items: dto.items.map((it) => ({
+        type: it.type ?? 'OTHER',
+        quantity: it.quantity || 1,
+        isFragile: it.isFragile,
+        isRefrigerated: it.isRefrigerated,
+      })),
+    });
 
     const deliveryFee = pricingBreakdown.total;
-    const courierEarning = distanceKm != null
-      ? this.pricing.courierEarning(deliveryFee)
-      : 0;
-    const platformFee = distanceKm != null
-      ? this.pricing.platformFee(deliveryFee)
-      : 0;
+    const courierEarning = this.pricing.courierEarning(deliveryFee);
+    const platformFee = this.pricing.platformFee(deliveryFee);
 
     // ══════════════════════════════════════════════════
     // 🆕 AUTO-RESOLVE BRANCHES FROM LOCATION
@@ -751,7 +729,7 @@ export class OrdersService {
   async update(id: string, dto: UpdateOrderDto, currentUser: any) {
     const existing = await this.prisma.order.findUnique({
       where: { id },
-      include: { items: true },
+      include: { items: true, courier: { select: { vehicleType: true } } },
     });
     if (!existing) throw new NotFoundException('Order not found');
     await this.assertOrderAccess(id, currentUser);
@@ -782,6 +760,7 @@ export class OrdersService {
       receiverLng,
       totalWeightKg: existing.totalWeightKg,
       items: existing.items ?? [],
+      vehicleType: existing.courier?.vehicleType,
     });
 
     data.distanceKm = priceRecalc.distanceKm;
