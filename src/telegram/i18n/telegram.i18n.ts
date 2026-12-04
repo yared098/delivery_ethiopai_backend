@@ -16,6 +16,8 @@ export type TranslationKey =
   // buttons
   | 'btn.newOrder'
   | 'btn.orders'
+  | 'btn.sentOrders'
+  | 'btn.receivedOrders'
   | 'btn.track'
   | 'btn.account'
   | 'btn.help'
@@ -197,6 +199,8 @@ const STATUS_LABELS: Record<Lang, Record<OrderStatus, string>> = {
 const en: Dictionary = {
   'btn.newOrder': 'New order',
   'btn.orders': 'My orders',
+  'btn.sentOrders': 'Orders sent by me',
+  'btn.receivedOrders': 'Orders sent to me',
   'btn.track': 'Track',
   'btn.account': 'Account',
   'btn.help': 'Help',
@@ -215,7 +219,7 @@ const en: Dictionary = {
   'btn.useWizard': '💬 Use chat wizard',
 
   welcome:
-    '*Welcome to Deliver Ethiopia!*\\n\\n' +
+    '*Welcome to Trues Express!*\\n\\n' +
     'Send a parcel anywhere in Ethiopia and track it in real time.',
   welcomeBack: '*Welcome back,* {name}!',
   help:
@@ -320,6 +324,8 @@ const en: Dictionary = {
 const am: Dictionary = {
   'btn.newOrder': 'አዲስ ትዕዛዝ',
   'btn.orders': 'ትዕዛዞቼ',
+  'btn.sentOrders': 'የላኳቸው ትዕዛዞች',
+  'btn.receivedOrders': 'የተቀበልኳቸው ትዕዛዞች',
   'btn.track': 'ክትትል',
   'btn.account': 'አካውንት',
   'btn.help': 'እርዳታ',
@@ -338,7 +344,7 @@ const am: Dictionary = {
   'btn.useWizard': '💬 ቦቱን ተጠቀም',
 
   welcome:
-    '*እንኳን ወደ ዴሊቨር ኢትዮጵያ!*\\n\\n' +
+    '*እንኳን ወደ Trues Express!*\\n\\n' +
     'በኢትዮጵያ ውስጥ በማንኛውም ቦታ ፓርሴል ይላኩ እና በቀጥታ ይከታተሉ።',
   welcomeBack: '*እንኳን ደህና መጡ,* {name}!',
   help:
@@ -441,6 +447,8 @@ const am: Dictionary = {
 const om: Dictionary = {
   'btn.newOrder': 'Mudate hunda',
   'btn.orders': 'Hunduma kana',
+  'btn.sentOrders': 'Ani erge',
+  'btn.receivedOrders': 'Naaf ergaman',
   'btn.track': 'Baha',
   'btn.account': 'Account',
   'btn.help': 'Gaaddidhaan',
@@ -459,7 +467,7 @@ const om: Dictionary = {
   'btn.useWizard': '💬 Botii keessatti qabe',
 
   welcome:
-    '*Deliver Ethiopia Ilaalaa!*\\n\\n' +
+    '*Trues Express Ilaalaa!*\\n\\n' +
     'Abdiya ittiya fudhateeti Oromiyaa ni barraa keessaa sanyii hunda fi bilisa hin qabne.',
   welcomeBack: '*Illaa akka,* {name}!',
   help:
@@ -563,6 +571,8 @@ const om: Dictionary = {
 const ti: Dictionary = {
   'btn.newOrder': 'መወያያ ትዕዛዝ',
   'btn.orders': 'ትዕዛዞችኹና',
+  'btn.sentOrders': 'ዝለኣኽኩዎም ትዕዛዞች',
+  'btn.receivedOrders': 'ዝተቐበልኩዎም ትዕዛዞች',
   'btn.track': 'ተጋራይ',
   'btn.account': 'አካዐውንት',
   'btn.help': 'እውነተኛ እድገት',
@@ -581,7 +591,7 @@ const ti: Dictionary = {
   'btn.useWizard': '💬 ቦት ዝገበር',
 
   welcome:
-    '*በሰላም ወደ ዴሊቨር ኢትዮጵያ!*\\n\\n' +
+    '*በሰላም ወደ Trues Express!*\\n\\n' +
     'በኢትዮጵያ ውስጥ በትንሽ ቦታ ፓርሴል ይፈጽሙ።',
   welcomeBack: '*ደህና መጣልኩ,* {name}!',
   help:
@@ -685,6 +695,8 @@ const ti: Dictionary = {
 const so: Dictionary = {
   'btn.newOrder': 'Order cusub',
   'btn.orders': 'Order-ka',
+  'btn.sentOrders': 'Order aan diray',
+  'btn.receivedOrders': 'Order la ii soo diray',
   'btn.track': 'Talli',
   'btn.account': 'Account',
   'btn.help': 'Caawimaad',
@@ -703,7 +715,7 @@ const so: Dictionary = {
   'btn.useWizard': '💬 Bot-ka isticlaal',
 
   welcome:
-    '*Nabad gelyo Deliver Ethiopia!*\\n\\n' +
+    '*Nabad gelyo Trues Express!*\\n\\n' +
     'Waxaad ula ordhantay Ethiopia muddo kasta.',
   welcomeBack: '*Nabad gelyo,* {name}!',
   help:

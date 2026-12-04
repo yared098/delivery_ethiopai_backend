@@ -25,6 +25,10 @@ export interface OrderCardView {
   trackingUrl: string | null;
   courierName: string | null;
   courierPhone: string | null;
+  courierVehicleType?: string | null;
+  courierVehicleModel?: string | null;
+  courierVehicleColor?: string | null;
+  courierVehiclePlate?: string | null;
   createdAt: Date;
   events: OrderEventView[];
 }
@@ -85,6 +89,17 @@ export function formatOrderCard(order: OrderCardView, lang: Lang): string {
   if (order.courierName) {
     const phone = order.courierPhone ? ` (${toLocalPhone(order.courierPhone)})` : '';
     lines.push(`${t(lang, 'courierLabel')}: ${order.courierName}${phone}`);
+
+    const vehicle = [
+      order.courierVehicleModel || order.courierVehicleType?.replace(/_/g, ' '),
+      order.courierVehicleColor,
+    ]
+      .filter(Boolean)
+      .join(' ');
+    if (vehicle) lines.push(`Vehicle: ${vehicle}`);
+    if (order.courierVehiclePlate) {
+      lines.push(`Plate: ${order.courierVehiclePlate}`);
+    }
   }
 
   lines.push(`${t(lang, 'trackingLabel')}: ${formatDateTime(order.createdAt)}`);
@@ -138,10 +153,15 @@ export function formatTrackingCard(order: OrderCardView, lang: Lang): string {
 }
 
 export function formatOrderListLine(
-  order: { trackingNumber: string; status: OrderStatus; createdAt: Date },
+  order: {
+    trackingNumber: string;
+    status: OrderStatus;
+    deliveryFee: number;
+    createdAt: Date;
+  },
   lang: Lang,
 ): string {
   return `${order.trackingNumber}  ${statusLabel(lang, order.status)}  ${formatDateTime(
     order.createdAt,
-  )}`;
+  )}  ${formatMoney(order.deliveryFee)}`;
 }

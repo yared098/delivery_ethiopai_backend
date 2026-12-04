@@ -45,6 +45,11 @@ const COMMAND_ALIASES: Record<string, string> = {
   cancel: 'cancel',
 };
 
+const HELPER_CONTACTS =
+  'Need help using Trues Express? Call us now:\n' +
+  '+251988107722 or +251956309313\n' +
+  'Telegram: @yared_122 (https://t.me/yared_122)';
+
 @Injectable()
 export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(TelegramBotService.name);
@@ -188,7 +193,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         await this.sendWelcome(ctx);
         return;
       case 'help':
-        await ctx.say(t(ctx.lang, 'help'), mainMenuKeyboard(ctx.lang));
+        await ctx.say(this.helpText(ctx.lang), mainMenuKeyboard(ctx.lang));
         return;
       case 'register':
         await this.account.beginRegister(ctx);
@@ -241,6 +246,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     if (customer) {
       lines.push('', t(ctx.lang, 'welcomeBack', { name: customer.name ?? 'customer' }));
     }
+    lines.push('', HELPER_CONTACTS);
     lines.push('', t(ctx.lang, 'mainMenu'));
     await ctx.say(lines.join('\n'), mainMenuKeyboard(ctx.lang));
   }
@@ -268,7 +274,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         await this.showLanguagePicker(ctx);
         return;
       case 'btn.help':
-        await ctx.say(t(ctx.lang, 'help'), mainMenuKeyboard(ctx.lang));
+        await ctx.say(this.helpText(ctx.lang), mainMenuKeyboard(ctx.lang));
         return;
       case 'btn.skip':
         await ctx.say(t(ctx.lang, 'mainMenu'), mainMenuKeyboard(ctx.lang));
@@ -288,7 +294,8 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
     const chatId = String(query.message?.chat.id ?? query.from.id);
     const ctx = this.buildContext(chatId);
     const data = query.data ?? '';
-    const [prefix, payload] = data.split(':');
+    const [prefix, ...payloadParts] = data.split(':');
+    const payload = payloadParts.join(':');
 
     await this.api.answerCallbackQuery(query.id);
 
@@ -304,7 +311,26 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         await this.orders.startNewOrder(this.buildContext(chatId));
         return;
       case CALLBACK_DATA.ordersPage:
-        await this.orders.listOrders(this.buildContext(chatId), Number(payload) || 1);
+        if (payload === '') {
+          await this.orders.listOrders(this.buildContext(chatId));
+        } else {
+          const [role, page] = payload.split(':');
+          if (role === 'SENT' || role === 'RECEIVED') {
+            await this.orders.listOrders(
+              this.buildContext(chatId),
+              Number(page) || 1,
+              role,
+            );
+          } else {
+            await this.orders.listOrders(this.buildContext(chatId));
+          }
+        }
+        return;
+      case CALLBACK_DATA.sentOrders:
+        await this.orders.listOrders(this.buildContext(chatId), Number(payload) || 1, 'SENT');
+        return;
+      case CALLBACK_DATA.receivedOrders:
+        await this.orders.listOrders(this.buildContext(chatId), Number(payload) || 1, 'RECEIVED');
         return;
       case CALLBACK_DATA.orderView:
         if (payload) await this.orders.showOrder(this.buildContext(chatId), payload);
@@ -329,7 +355,7 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
         await ctx.say(t(ctx.lang, 'cancelled'), mainMenuKeyboard(ctx.lang));
         return;
       case CALLBACK_DATA.help:
-        await ctx.say(t(ctx.lang, 'help'), mainMenuKeyboard(ctx.lang));
+        await ctx.say(this.helpText(ctx.lang), mainMenuKeyboard(ctx.lang));
         return;
       default:
         await ctx.say(t(ctx.lang, 'unknownCommand'), mainMenuKeyboard(ctx.lang));
@@ -339,6 +365,10 @@ export class TelegramBotService implements OnModuleInit, OnModuleDestroy {
   // ══════════════════════════════════════════════════
   // HELPERS
   // ══════════════════════════════════════════════════
+  private helpText(lang: Lang): string {
+    return `${t(lang, 'help')}\n\n${HELPER_CONTACTS}`;
+  }
+
   private buildContext(chatId: string): BotContext {
     const session = this.sessions.get(chatId);
     const lang: Lang = isLang(session.lang) ? session.lang : DEFAULT_LANG;

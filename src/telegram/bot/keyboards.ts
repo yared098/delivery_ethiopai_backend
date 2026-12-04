@@ -15,6 +15,8 @@ interface KeyboardOrder {
   trackingNumber: string;
 }
 
+export type OrderListRole = 'SENT' | 'RECEIVED';
+
 export const REMOVE_KEYBOARD: ReplyMarkup = { remove_keyboard: true };
 
 export function mainMenuKeyboard(lang: Lang): ReplyMarkup {
@@ -131,6 +133,7 @@ export function ordersListKeyboard(
   page: number,
   totalPages: number,
   lang: Lang,
+  role: OrderListRole,
 ): ReplyMarkup {
   const rows: InlineButton[][] = orders.map((order) => [
     {
@@ -148,17 +151,17 @@ export function ordersListKeyboard(
     if (page > 1) {
       nav.push({
         text: '<',
-        callback_data: `${CALLBACK_DATA.ordersPage}:${page - 1}`,
+        callback_data: `${CALLBACK_DATA.ordersPage}:${role}:${page - 1}`,
       });
     }
     nav.push({
       text: `${page}/${totalPages}`,
-      callback_data: `${CALLBACK_DATA.ordersPage}:${page}`,
+      callback_data: `${CALLBACK_DATA.ordersPage}:${role}:${page}`,
     });
     if (page < totalPages) {
       nav.push({
         text: '>',
-        callback_data: `${CALLBACK_DATA.ordersPage}:${page + 1}`,
+        callback_data: `${CALLBACK_DATA.ordersPage}:${role}:${page + 1}`,
       });
     }
     rows.push(nav);
@@ -167,8 +170,30 @@ export function ordersListKeyboard(
   rows.push([
     { text: t(lang, 'btn.newOrder'), callback_data: CALLBACK_DATA.newOrder },
   ]);
+  rows.push([
+    { text: t(lang, 'btn.back'), callback_data: CALLBACK_DATA.ordersPage },
+  ]);
 
   return { inline_keyboard: rows };
+}
+
+export function ordersCategoryKeyboard(lang: Lang): ReplyMarkup {
+  return {
+    inline_keyboard: [
+      [
+        {
+          text: t(lang, 'btn.sentOrders'),
+          callback_data: `${CALLBACK_DATA.sentOrders}:1`,
+        },
+      ],
+      [
+        {
+          text: t(lang, 'btn.receivedOrders'),
+          callback_data: `${CALLBACK_DATA.receivedOrders}:1`,
+        },
+      ],
+    ],
+  };
 }
 
 export function orderCardKeyboard(

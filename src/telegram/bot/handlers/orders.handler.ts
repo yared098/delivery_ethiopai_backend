@@ -23,10 +23,12 @@ import { TelegramAccountHandler } from './account.handler';
 import {
   confirmOrderKeyboard,
   mainMenuKeyboard,
+  ordersCategoryKeyboard,
   newOrderChoiceKeyboard,
   ORDERS_PER_PAGE,
   orderCardKeyboard,
   ordersListKeyboard,
+  OrderListRole,
   paymentPartyKeyboard,
   REMOVE_KEYBOARD,
   resolveMenuAction,
@@ -525,14 +527,27 @@ export class TelegramOrdersHandler {
   // ══════════════════════════════════════════════════
   // LIST / DETAIL
   // ══════════════════════════════════════════════════
-  async listOrders(ctx: BotContext, page = 1): Promise<void> {
+  async listOrders(
+    ctx: BotContext,
+    page = 1,
+    role?: OrderListRole,
+  ): Promise<void> {
     const customer = await this.account.requireCustomer(ctx);
     if (!customer) return;
 
+    if (!role) {
+      await this.clearAndSay(
+        ctx,
+        t(ctx.lang, 'ordersTitle'),
+        ordersCategoryKeyboard(ctx.lang),
+      );
+      return;
+    }
+
     const safePage = Number.isFinite(page) && page > 0 ? Math.floor(page) : 1;
-    const where = {
-      OR: [{ senderId: customer.id }, { receiverId: customer.id }],
-    };
+    const where = role === 'SENT'
+      ? { senderId: customer.id }
+      : { receiverId: customer.id };
 
     const [orders, total] = await Promise.all([
       this.prisma.order.findMany({
@@ -544,6 +559,7 @@ export class TelegramOrdersHandler {
           id: true,
           trackingNumber: true,
           status: true,
+          deliveryFee: true,
           createdAt: true,
         },
       }),
@@ -557,7 +573,7 @@ export class TelegramOrdersHandler {
 
     const totalPages = Math.max(1, Math.ceil(total / ORDERS_PER_PAGE));
     const header = [
-      t(ctx.lang, 'ordersTitle'),
+      t(ctx.lang, role === 'SENT' ? 'btn.sentOrders' : 'btn.receivedOrders'),
       t(ctx.lang, 'ordersPageOf', { page: safePage, pages: totalPages }),
       '',
     ];
@@ -565,7 +581,7 @@ export class TelegramOrdersHandler {
 
     await this.clearAndSay(ctx, 
       `${header.join('\n')}\n${body}`,
-      ordersListKeyboard(orders, safePage, totalPages, ctx.lang),
+      ordersListKeyboard(orders, safePage, totalPages, ctx.lang, role),
     );
   }
 
@@ -580,7 +596,16 @@ export class TelegramOrdersHandler {
       },
       include: {
         items: true,
-        courier: { select: { name: true, phone: true } },
+        courier: {
+          select: {
+            name: true,
+            phone: true,
+            vehicleType: true,
+            vehicleModel: true,
+            vehicleColor: true,
+            vehiclePlate: true,
+          },
+        },
         events: { orderBy: { createdAt: 'desc' }, take: 5 },
       },
     });
@@ -605,6 +630,10 @@ export class TelegramOrdersHandler {
       trackingUrl: order.trackingUrl,
       courierName: order.courier?.name ?? null,
       courierPhone: order.courier?.phone ?? null,
+      courierVehicleType: order.courier?.vehicleType ?? null,
+      courierVehicleModel: order.courier?.vehicleModel ?? null,
+      courierVehicleColor: order.courier?.vehicleColor ?? null,
+      courierVehiclePlate: order.courier?.vehiclePlate ?? null,
       createdAt: order.createdAt,
       events: order.events.map((event) => ({
         status: event.status,

@@ -31,7 +31,16 @@ export class TelegramTrackingHandler {
         OR: [{ trackingNumber: reference_ }, { trackingToken: reference_ }],
       },
       include: {
-        courier: { select: { name: true, phone: true } },
+        courier: {
+          select: {
+            name: true,
+            phone: true,
+            vehicleType: true,
+            vehicleModel: true,
+            vehicleColor: true,
+            vehiclePlate: true,
+          },
+        },
         events: {
           where: { isPublic: true },
           orderBy: { createdAt: 'desc' },
@@ -72,7 +81,14 @@ type OrderWithRelations = {
   totalWeightKg: number;
   trackingUrl: string | null;
   createdAt: Date;
-  courier: { name: string; phone: string | null } | null;
+  courier: {
+    name: string;
+    phone: string | null;
+    vehicleType: string;
+    vehicleModel: string | null;
+    vehicleColor: string | null;
+    vehiclePlate: string | null;
+  } | null;
   events: Array<{ status: OrderCardView['status']; note: string | null; createdAt: Date }>;
 };
 
@@ -90,6 +106,10 @@ export function toCardView(order: OrderWithRelations): OrderCardView {
     trackingUrl: order.trackingUrl,
     courierName: order.courier?.name ?? null,
     courierPhone: order.courier?.phone ?? null,
+    courierVehicleType: order.courier?.vehicleType ?? null,
+    courierVehicleModel: order.courier?.vehicleModel ?? null,
+    courierVehicleColor: order.courier?.vehicleColor ?? null,
+    courierVehiclePlate: order.courier?.vehiclePlate ?? null,
     createdAt: order.createdAt,
     events: order.events.map((event) => ({
       status: event.status,

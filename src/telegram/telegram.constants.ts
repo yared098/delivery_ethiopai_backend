@@ -18,6 +18,8 @@ export const CALLBACK_DATA = {
   newOrder: 'new',
   startWizard: 'wiz',
   orders: 'orders',
+  sentOrders: 'osent',
+  receivedOrders: 'orecv',
   account: 'account',
   help: 'help',
   trackPrompt: 'track',
