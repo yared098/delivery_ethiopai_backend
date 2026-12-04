@@ -68,6 +68,22 @@ docker compose logs --tail=100 api
 
 The API listens on port `3000` inside Docker and on the host port set by `PORT` in `.env`. Its API base path is `/api/v1`. Configure your DNS and HTTPS reverse proxy (for example, Nginx or Caddy) to forward requests to `127.0.0.1:3000`. Restrict public firewall access to the ports your proxy needs; do not expose PostgreSQL or Redis directly to the internet.
 
+## Use one permanent API domain across servers
+
+Use `https://api.truestexpress.smrestaurant.com` as the single public API hostname. Client apps and integrations should use `https://api.truestexpress.smrestaurant.com/api/v1`; they should never use an API server's IP address.
+
+For multiple API servers, point this hostname to a managed load balancer, not directly to the individual server IPs. For a subdomain, use the load balancer's DNS hostname as the CNAME target when the provider supports it. If the provider requires A/AAAA records, follow its instructions for the load balancer's stable addresses. Add and remove API servers in the load balancer's backend pool; when a server IP changes, update the pool, not the client URL or API hostname. DNS round-robin over server IPs is not a substitute for health-checked load balancing.
+
+Terminate HTTPS at the load balancer and configure it to forward traffic to the API instances on port `3000`. Restrict each instance's firewall so API traffic is accepted only from the load balancer. Configure the same public API URLs on every instance:
+
+```dotenv
+APP_URL=https://api.truestexpress.smrestaurant.com
+BACKEND_URL=https://api.truestexpress.smrestaurant.com
+PUBLIC_API_URL=https://api.truestexpress.smrestaurant.com
+```
+
+Keep `FRONTEND_URL` and `PUBLIC_WEB_URL` set to the frontend's own domain. The current `/health` route confirms that an API process responds; database/Redis-aware failover requires a readiness check as well.
+
 ## 6. Create the Super Admin (once)
 
 Set `SUPER_ADMIN_PHONE` and optionally `SUPER_ADMIN_NAME` in `.env`, then run:

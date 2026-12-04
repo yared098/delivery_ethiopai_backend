@@ -1,7 +1,7 @@
 # 📘 Truest Express — API Documentation
 
 Base URL (dev): `http://localhost:3000/api/v1`
-Base URL (prod): `https://api.deliver.et/api/v1`
+Base URL (prod): `https://api.truestexpress.smrestaurant.com/api/v1`
 
 All responses are JSON. All requests with a body must send `Content-Type: application/json`.
 
