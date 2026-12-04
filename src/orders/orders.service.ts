@@ -27,6 +27,7 @@ import {
   ItemType,
   OrderStatus,
   PaymentParty,
+  PaymentStatus,
   StaffRole,
   VehicleType,
 } from '@prisma/client';
@@ -1362,13 +1363,17 @@ export class OrdersService {
     const previousCourier = await this.prisma.courier.findUnique({
       where: { id: order.courierId },
     });
+    const nextStatus =
+      order.paymentStatus === PaymentStatus.PAID
+        ? OrderStatus.PAID
+        : OrderStatus.PENDING_PAYMENT;
 
     await this.prisma.$transaction(async (tx) => {
       await tx.order.update({
         where: { id: orderId },
         data: {
           courierId: null,
-          status: OrderStatus.PENDING_PAYMENT,
+          status: nextStatus,
           assignedAt: null,
         },
       });
@@ -1376,7 +1381,7 @@ export class OrdersService {
       await tx.orderEvent.create({
         data: {
           orderId,
-          status: OrderStatus.PENDING_PAYMENT,
+          status: nextStatus,
           note: previousCourier
             ? `Courier ${previousCourier.name} unassigned`
             : 'Courier unassigned',
@@ -1389,9 +1394,15 @@ export class OrdersService {
     });
 
     this.trackingWs.broadcastStatusChange(orderId, {
-      status: OrderStatus.PENDING_PAYMENT,
+      status: nextStatus,
       note: 'Courier unassigned',
       timestamp: new Date().toISOString(),
+    });
+
+    await this.notifications.notifyOrderStatus({
+      ...order,
+      courierId: null,
+      status: nextStatus,
     });
 
     return { message: 'Courier unassigned' };
