@@ -3,6 +3,7 @@ import {
   NotFoundException,
   ForbiddenException,
   BadRequestException,
+  ConflictException,
   Logger,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
@@ -605,8 +606,7 @@ export class CourierAppService {
 
   /**
    * Courier scans QR code on an order.
-   * If the order is NOT assigned (or already assigned to another courier),
-   * the system assigns / reassigns the order to THIS scanning courier.
+  * Assign an unassigned order to this courier; an existing assignment is retained.
    *
    * Action can be 'assign' (default) or 'pickup' (sets status to PICKED_UP).
    */
@@ -686,6 +686,12 @@ export class CourierAppService {
     const wasUnassigned = order.courierId == null;
     const previousCourier = order.courier;
 
+    if (wasAssignedToOther) {
+      throw new ConflictException(
+        `Order #${order.trackingNumber} is already assigned to ${previousCourier?.name ?? 'another driver'}`,
+      );
+    }
+
     const distanceKm =
       order.distanceKm ??
       (order.senderLat != null &&
@@ -755,9 +761,22 @@ export class CourierAppService {
         dataToUpdate.lastTrackedAt = new Date();
       }
 
-      const updated = await tx.order.update({
-        where: { id: order.id },
+      const claim = await tx.order.updateMany({
+        where: {
+          id: order.id,
+          OR: [{ courierId: null }, { courierId: courier.id }],
+        },
         data: dataToUpdate,
+      });
+
+      if (claim.count === 0) {
+        throw new ConflictException(
+          `Order #${order.trackingNumber} has already been scanned and assigned to another driver`,
+        );
+      }
+
+      const updated = await tx.order.findUnique({
+        where: { id: order.id },
         include: {
           items: true,
           originBranch: { select: { id: true, name: true, code: true } },
@@ -771,6 +790,7 @@ export class CourierAppService {
           payments: true,
         },
       });
+      if (!updated) throw new NotFoundException('Order not found');
 
       // Create OrderEvent
       let note = '';

@@ -73,8 +73,7 @@ export class CourierAppController {
   // ══════════════════════════════════════════════════
 
   /**
-   * Scan QR code to view and auto-assign / reassign order to the scanning courier.
-   * If order is unassigned, or assigned to another courier, system reassigns to this courier.
+  * Assign an unassigned order to the scanning courier; reject scans by other couriers.
    */
   @Post('scan')
   @HttpCode(HttpStatus.OK)

@@ -210,6 +210,36 @@ export class PaymentsService {
 
   // Idempotent — don't double-verify if already PAID
   if (payment.status === PaymentStatus.PAID) {
+    const updatedOrder = await this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({
+        where: { id: payment.orderId },
+      });
+      if (!order) throw new NotFoundException('Order not found');
+
+      return tx.order.update({
+        where: { id: payment.orderId },
+        data: {
+          paymentStatus: PaymentStatus.PAID,
+          paymentMethod: PaymentMethod.CHAPA,
+          paidAt: order.paidAt ?? payment.paidAt ?? new Date(),
+          ...(order.status === OrderStatus.PENDING_PAYMENT ||
+          order.status === OrderStatus.DRAFT
+            ? { status: OrderStatus.PAID }
+            : {}),
+        },
+      });
+    });
+
+    if (updatedOrder.status === OrderStatus.PAID) {
+      try {
+        await this.autoAssign.tryAutoAssign(payment.orderId);
+      } catch (e: any) {
+        this.logger.error(
+          `Auto-assign failed for order ${payment.orderId}: ${e.message}`,
+        );
+      }
+    }
+
     return { status: payment.status, verified: true, alreadyPaid: true };
   }
 
